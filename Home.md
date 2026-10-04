@@ -26,6 +26,7 @@ New here? Start with [Getting started](Getting-Started). Sent here by a security
 | [Trap](Trap) | The hidden link that catches crawlers, and the maze |
 | [Statistics](Statistics) | Counters kept on disk by the hour |
 | [Metrics](Metrics) | The numbers for a monitoring system |
+| [Web Interface](Web-Interface) | The optional overview in the browser |
 | [Operations](Operations) | Running, updating, troubleshooting |
 | [Privacy](Privacy) | What is stored and what is not |
 | [Sponsors](Sponsors) | What is free and what the sponsor license adds |

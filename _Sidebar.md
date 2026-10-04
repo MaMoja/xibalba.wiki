@@ -18,6 +18,7 @@
 - [Trap](Trap)
 - [Statistics](Statistics)
 - [Metrics](Metrics)
+- [Web Interface](Web-Interface)
 - [Operations](Operations)
 - [Privacy](Privacy)
 - [Sponsors](Sponsors)
