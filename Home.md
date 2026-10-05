@@ -18,6 +18,7 @@ New here? Start with [Getting started](Getting-Started). Sent here by a security
 |------|----------------|
 | [Getting Started](Getting-Started) | Install and set up, step by step |
 | [Environments](Environments) | nginx, Caddy, Apache, HAProxy, Traefik, Docker, systemd, Kubernetes |
+| [Applications](Applications) | WordPress, htmx and pages that load parts of themselves, starting from a robots.txt |
 | [Configuration](Configuration) | Every setting, its default and its allowed values |
 | [Rules](Rules) | How to write rules and how they are evaluated |
 | [Crawlers](Crawlers) | Crawler classes, presets, how identity is verified |

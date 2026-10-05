@@ -10,6 +10,7 @@
 
 - [Getting Started](Getting-Started)
 - [Environments](Environments)
+- [Applications](Applications)
 - [Configuration](Configuration)
 - [Rules](Rules)
 - [Crawlers](Crawlers)
