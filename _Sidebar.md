@@ -16,6 +16,7 @@
 - [Limits](Limits)
 - [Countries](Countries)
 - [Trap](Trap)
+- [Link Previews](Link-Previews)
 - [Statistics](Statistics)
 - [Metrics](Metrics)
 - [Web Interface](Web-Interface)

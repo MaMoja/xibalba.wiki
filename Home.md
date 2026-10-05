@@ -24,6 +24,7 @@ New here? Start with [Getting started](Getting-Started). Sent here by a security
 | [Limits](Limits) | Request limits per client |
 | [Countries](Countries) | Rules by country |
 | [Trap](Trap) | The hidden link that catches crawlers, and the maze |
+| [Link Previews](Link-Previews) | Open Graph tags for pages behind the security check |
 | [Statistics](Statistics) | Counters kept on disk by the hour |
 | [Metrics](Metrics) | The numbers for a monitoring system |
 | [Web Interface](Web-Interface) | The optional overview in the browser |
