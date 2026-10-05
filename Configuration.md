@@ -119,6 +119,7 @@ What happens to each request. How rules are written is explained in
 | `rules.thresholds` | `[]` | List of `{weight, action}`; weight 1 to 1000, action `challenge` or `deny` | Scores at which a request is challenged or denied. |
 | `rules.presets` | `[]` | List of preset names; see [RULES.md](Rules#presets) | Ready-made rule groups. Evaluated after `rules.list` and before `rules.files`, in the order given. |
 | `rules.files` | `[]` | List of paths, relative to the configuration file | Rule files to import. Evaluated after `rules.list` and the presets, in the order given. |
+| `rules.address_lists` | `{}` | Name, then file (relative to the configuration file); up to 32 | Files with one address or network per line, for the rule condition `address_list`. A name is 1 to 40 small letters, digits, `-` and `_`. Read at start. See [NETWORKS.md](Networks). |
 | `rules.list` | `[]` | List of rules | Rules written in the configuration file. Evaluated first, top to bottom. |
 
 With the defaults nothing is blocked and nobody is challenged.
@@ -149,6 +150,17 @@ a rule has a `country` condition.
 | `countries.download` | `false` | `true`, `false` | Download the database when the file is missing or a month old. Needs `countries.database`. |
 | `countries.download_url` | DB-IP's free country database | `https://` address; `{year}` and `{month}` are filled in | Where to download from. The answer may be compressed with gzip. Read the provider's licence terms. |
 
+### `asn`
+
+The database that says which network operator an address belongs to, for
+the rule condition `asn`; explained in [NETWORKS.md](Networks).
+
+| Setting | Default | Allowed values | Meaning |
+|---|---|---|---|
+| `asn.database` | empty | A file name, relative to the configuration file | The database of network operators in `.mmdb` format. Empty: operators are not known, and a rule with an `asn` condition is a mistake. Read again within a minute when the file changes. |
+| `asn.download` | `false` | `true`, `false` | Download the database when the file is missing or a month old. Makes an outgoing connection. |
+| `asn.download_url` | DB-IP's free database of network operators | `https://` address; `{year}` and `{month}` are filled in | Where to download from. Not tried against the real server yet. Read the provider's licence terms. |
+
 ### `trap`
 
 The hidden link that catches crawlers; explained in [TRAP.md](Trap).
@@ -159,6 +171,15 @@ The hidden link that catches crawlers; explained in [TRAP.md](Trap).
 | `trap.remember` | `24h` | `1m` to `720h` | How long a client that followed the link is remembered. |
 | `trap.maze` | `false` | `true`, `false` | Answers the link with generated pages of meaningless syllables that link to more such pages. Needs `trap.enabled`. |
 | `trap.max_clients` | `100000` | 1000 to 5000000 | How many clients are remembered at most. |
+
+### `verdict`
+
+Lets the web server in front ask Xibalba about each request instead of
+passing it through; explained in [VERDICT.md](Subrequest-Authentication).
+
+| Setting | Default | Allowed values | Meaning |
+|---|---|---|---|
+| `verdict.enabled` | `false` | `true`, `false` | Answers the web server's questions at `/.xibalba/check`. Needs `server.trusted_proxies`. With it, `upstream.url` may be left empty: Xibalba then only gives verdicts. |
 
 ### `previews`
 
@@ -198,9 +219,11 @@ consider; this table lists the settings.
 
 | Setting | Default | Allowed values | Meaning |
 |---|---|---|---|
-| `challenge.method` | `pow` | `pow`, `script`, `wait`, `refresh` | The kind of security check used where a rule asks for none in particular: a calculation, a small script, waiting with a button, or waiting and being sent on. See [CHALLENGE.md](Challenge#kinds-of-check). |
+| `challenge.method` | `pow` | `pow`, `pow-memory`, `script`, `wait`, `refresh` | The kind of security check used where a rule asks for none in particular: a calculation, a calculation that also costs memory, a small script, waiting with a button, or waiting and being sent on. See [CHALLENGE.md](Challenge#kinds-of-check). |
 | `challenge.checks` | empty | `css`, `headless` | Extra checks on top of `pow` or `script`. They need JavaScript. See [CHALLENGE.md](Challenge#extra-checks). |
 | `challenge.difficulty` | `18` | `8` to `24` | For `pow`: how much the visitor's browser has to calculate. Each step up doubles the work. |
+| `challenge.memory` | `4` | `1`, `2`, `4`, `8`, `16` | For `pow-memory`: how much memory one try needs, in MiB. Xibalba needs the same to check an answer, for at most two answers at a time. |
+| `challenge.memory_difficulty` | `6` | `1` to `10` | For `pow-memory`: each step up doubles the tries. See [CHALLENGE.md](Challenge#a-calculation-that-costs-memory). |
 | `challenge.no_javascript` | `button` | `button`, `deny` | What visitors without JavaScript get: wait and press a button, or a note that JavaScript is needed. |
 | `challenge.wait` | `3s` | `1s` to `1m` | How long a visitor has to wait: with `wait`, `refresh` and `script`, and without JavaScript before the button counts. |
 | `challenge.challenge_lifetime` | `5m` | `30s` to `1h`, longer than `wait` | How long a client has to finish before it gets a new task. |
@@ -264,6 +287,7 @@ Text names for `pages.texts`:
 | `challenge_text_refresh` | First paragraph with the method `refresh` | {operator} protects these pages against automated mass requests. Please wait a few seconds; you are then sent on automatically. If nothing happens, choose “Continue”. |
 | `challenge_automated` | Shown when the `headless` check found signs of automation | This browser reports that it is steered by a program, so the check was not passed. If you are using an ordinary browser, please get in touch with the operator of this website. |
 | `challenge_try_again` | The link on the page shown after a report of automation | Try again |
+| `challenge_no_memory` | Shown when the check `pow-memory` cannot run because the browser gets too little memory, and there is no path without JavaScript | The check could not be finished: this device did not give the browser enough memory for it. Please close other tabs or apps and load the page again. |
 | `challenge_no_style` | Shown when the `css` check cannot finish because the style sheet was not loaded | The check could not be finished: your browser did not load a style sheet that belongs to this page. If an extension blocks style sheets, please allow them for this website and reload the page. |
 | `challenge_cookie` | Second paragraph of the security check | Afterwards a cookie is stored that only records that the check was passed. |
 | `challenge_working` | Status while the browser calculates | The check is running … |

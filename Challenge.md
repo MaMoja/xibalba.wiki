@@ -86,9 +86,11 @@ All settings are in the `challenge` section of the configuration file.
 
 | Setting | Default | Allowed values | Meaning |
 |---|---|---|---|
-| `challenge.method` | `pow` | `pow`, `script`, `wait`, `refresh` | The kind of check; see [Kinds of check](#kinds-of-check). |
-| `challenge.checks` | none | `css`, `headless` | Extra checks on top of `pow` or `script`; see [Extra checks](#extra-checks). |
+| `challenge.method` | `pow` | `pow`, `pow-memory`, `script`, `wait`, `refresh` | The kind of check; see [Kinds of check](#kinds-of-check). |
+| `challenge.checks` | none | `css`, `headless` | Extra checks on top of `pow`, `pow-memory` or `script`; see [Extra checks](#extra-checks). |
 | `challenge.difficulty` | `18` | `8` to `24` | For `pow`: leading zero bits the hash must have. Each step up doubles the browser's work. |
+| `challenge.memory` | `4` | `1`, `2`, `4`, `8`, `16` | For `pow-memory`: the memory one try needs, in MiB. |
+| `challenge.memory_difficulty` | `6` | `1` to `10` | For `pow-memory`: leading zero bits. Each step up doubles the tries. See [A calculation that costs memory](#a-calculation-that-costs-memory). |
 | `challenge.no_javascript` | `button` | `button`, `deny` | What visitors without JavaScript get: wait and press a button, or a note that JavaScript is needed. |
 | `challenge.wait` | `3s` | `1s` to `1m` | How long a visitor has to wait: the whole check with `wait` and `refresh`, before the script answers with `script`, and before the button counts for a visitor without JavaScript. |
 | `challenge.challenge_lifetime` | `5m` | `30s` to `1h`, longer than `wait` | How long a client has to finish. After that it simply gets a new task. |
@@ -105,6 +107,7 @@ for a different one; see [A check of its own for a rule](#a-check-of-its-own-for
 | `method` | What the visitor's browser does | Needs JavaScript | What it costs a crawler | Use it for |
 |---|---|---|---|---|
 | `pow` | Solves a calculation; `difficulty` says how much | Yes (with `no_javascript: button`, visitors without it wait and press a button) | Computing time for every pass | The default. Mass fetching becomes expensive. |
+| `pow-memory` | Solves a calculation in which every try needs some megabytes of memory | Yes (same path without it as `pow`) | Computing time **and memory** for every pass: a machine that works on many passes at once needs the memory many times over | Where `pow` is not enough because the fetcher has fast hardware |
 | `script` | Runs a small script and waits `wait`; nothing is calculated | Yes (same path without it as `pow`) | It has to run a real browser, or copy what the script does | Old phones and slow machines; requests you only suspect a little |
 | `wait` | Nothing. The visitor waits `wait` and presses a button | No | Almost nothing: a program can wait and send the form | Places where JavaScript must not be required, as a brake rather than a barrier |
 | `refresh` | Nothing. After `wait` the page sends the browser on by itself | No | Almost nothing | As `wait`, without the click |
@@ -256,10 +259,27 @@ challenge:
   method: script
 ```
 
-**VPNs and hosting providers.** Xibalba cannot tell by itself whether an
-address belongs to a VPN: there is no free, authoritative list. Today you
-list the networks you know with `ip`, as above. Conditions by network
-operator (AS number) and address lists read from files are **planned**.
+**VPNs and hosting providers.** Two conditions are made for this: `asn`
+(all addresses of a network operator, by its number) and `address_list` (a
+list of addresses in a file, for example the exits of VPN providers).
+Xibalba ships no such list; you choose them. See
+[NETWORKS.md](Networks).
+
+```yaml
+asn:
+  database: asn.mmdb
+rules:
+  address_lists:
+    vpn: lists/vpn.txt
+  list:
+    - name: check-vpn-and-hosting
+      match:
+        any:
+          - address_list: [vpn]
+          - asn: [64500, 64501]
+      action: challenge
+      challenge: {method: pow, difficulty: 20, checks: [headless]}
+```
 
 ### Difficulty
 
@@ -276,6 +296,122 @@ script on the development machine. Phones and old computers are several times
 slower; we have not measured them. The work is a matter of luck: a single
 check can take a few times longer or shorter than the average. Start with the
 default and raise it only if bulk fetchers still get through.
+
+### A calculation that costs memory
+
+The usual calculation (`pow`) costs computing time and nothing else. A
+graphics card, or a rented server with many cores, tries thousands of
+numbers side by side for the price of one. `pow-memory` closes that door:
+every try has to fill a few megabytes of memory and read them back in an
+order that cannot be predicted, so a thousand tries side by side need a
+thousand times the memory.
+
+```yaml
+challenge:
+  method: pow-memory
+  memory: 4              # MiB per try: 1, 2, 4, 8 or 16
+  memory_difficulty: 6   # 1 to 10; each step doubles the tries
+```
+
+Or for one rule only, with the usual calculation for everyone else:
+
+```yaml
+rules:
+  list:
+    - name: check-hosting
+      match:
+        ip: ["198.51.100.0/24"]
+      action: challenge
+      challenge: {method: pow-memory, difficulty: 6, memory: 8}
+```
+
+In a rule, `difficulty` belongs to the rule's method: 8 to 24 for `pow`, 1
+to 10 for `pow-memory`.
+
+**What it is.** The function is scrypt (RFC 7914, with r = 8 and p = 1), a
+published and long-studied function made for exactly this purpose; nothing
+of our own invention. The browser's part is plain JavaScript, about 9 KB,
+and is only on the page when a check asks for it. No WebAssembly, no
+download from anywhere. Xibalba's own implementations in the browser and on
+the server are tested against a third one (OpenSSL's).
+
+**How long it takes.** One try costs the browser about 5 ms with 1 MiB, 16
+ms with 4 MiB and 72 ms with 16 MiB (measured in V8, the JavaScript engine
+of Chromium, on the development machine). The number of tries is a matter
+of luck around the average. The last column is what we measured in a real
+browser from opening the page to arriving at the website, averaged over 8
+to 12 runs each; it includes loading two pages, and single runs took up to
+four times as long.
+
+| `memory` | `memory_difficulty` | Tries on average | Tries × time per try | Measured |
+|---|---|---|---|---|
+| 4 | 4 | 16 | 0.3 s | 0.9 s |
+| 4 | 6 (default) | 64 | 1.0 s | 1.0 s |
+| 4 | 8 | 256 | 4.1 s | 3.5 s |
+| 1 | 6 | 64 | 0.3 s | 0.8 s |
+| 16 | 6 | 64 | 4.6 s | 5.6 s |
+| for comparison: `pow`, `difficulty: 18` | | | 0.1 s | 0.4 s |
+
+Phones are slower; we have not measured them. A phone with little free
+memory may refuse 16 MiB; the page then offers the path without JavaScript
+if `no_javascript: button` is set, and says what is wrong if not. Start
+with the defaults.
+
+**It only binds where waiting is not enough.** With `no_javascript: button`
+(the default), anyone can wait a few seconds and press the button instead,
+a program too. That is so for `pow` as well. Where the calculation is meant
+to be paid, set `no_javascript: deny` for the check, or add an extra check.
+
+**What it costs your server.** Checking an answer means doing one try: the
+memory of the task and, on the development machine, 4 ms (1 MiB), 15 ms
+(4 MiB) or 60 ms (16 MiB) of computing time. A program that wants to make
+your server work could send wrong answers on purpose, so the cost is
+bounded from several sides:
+
+- **Each task is checked once.** A second answer to the same task is
+  refused without working anything out. Every check therefore costs the
+  sender a new page first.
+- **Five wrong answers per network and minute.** After that, answers from
+  that network (the /24 of an IPv4 address, the /64 of an IPv6 address) are
+  not checked until the minute is over.
+- **Two checks at a time.** The computing time spent on checking never
+  exceeds two processor cores, and the memory twice the largest `memory`
+  you use (32 MiB with 16), plus the usual overhead of a request.
+- **Numbers sent at random are thrown out for the price of one hash:** an
+  answer must also solve a small usual calculation (12 bits). This is a
+  small hurdle, not a defence.
+
+A visitor whose right answer cannot be checked at that moment (both places
+taken, or the network's budget used up by someone else) does not lose the
+work: the page keeps the answer and sends it again after two or three
+seconds. `xibalba_challenge_total{result="busy"}` counts these moments. If
+it keeps growing, someone is sending wrong answers from many networks; the
+check then gets slow for visitors while the rest of Xibalba is unaffected,
+and switching the affected rule to `pow` ends it.
+
+**What it does not do.**
+
+- It does not tell a person from a program. A crawler that drives a real
+  browser solves it as a visitor's browser does, and pays what a visitor
+  pays.
+- It does not adjust itself to the device. Some checks ask less of a client
+  that says it is a phone; Xibalba does not, because a crawler can say so
+  too.
+- It is not out of reach of special hardware. 1 to 16 MiB per try is
+  little by the standards of password hashing; a graphics card with much
+  memory still runs many tries at once. Its advantage over a browser
+  shrinks from thousands of times (plain SHA-256) to an amount we have not
+  measured and expect to be far smaller. Use 8 or 16 MiB where that
+  matters.
+- A program written for the purpose computes somewhat faster than a
+  browser. For this function the difference was small in our measurement:
+  the browser's JavaScript needed 14 ms per try with 4 MiB, our Go code 14
+  ms and OpenSSL 12 ms on the same machine; code written for the
+  processor's vector instructions would be faster still. That is why we
+  saw no need for WebAssembly.
+- A pass counts by the work done, tries times memory: a pass earned with
+  more tries and less memory can count where fewer tries with more memory
+  are asked.
 
 ### The key file
 

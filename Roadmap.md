@@ -107,7 +107,7 @@ decision (2026-10-03): all of this comes before statistics.
 - [x] Earlier versions of presets and own rules (ten), with a way back; the configuration file itself is never rewritten, so there is nothing of it to version
 
 ## M9: Deployment
-- [ ] Verdict mode for nginx, Caddy, Traefik
+- [x] Verdict mode for nginx, Caddy, Traefik (`verdict.enabled`): tested with real nginx and Caddy; the Traefik example is written from its documentation and not run yet
 - [x] Dockerfile and Compose example (built and started in CI), systemd unit, Kubernetes example (not run in a cluster)
 - [ ] Published images; .deb and .rpm packages
 - [ ] Trusted proxies loaded from a CDN's published list
@@ -124,7 +124,7 @@ decision (2026-10-03): all of this comes before statistics.
 - [x] Link previews (Open Graph): the challenge page carries the preview tags of the page that was asked for (`previews`, off by default); fetched in the background, or fixed in the configuration. Security review by a second agent (2026-10-05); two high findings fixed before release: a visitor's host name could end up in everyone's preview, and memory use far above the documented bound
 - [x] HTTP status of the security check and the block page can be chosen (`pages.status`)
 - [x] Imprint and privacy links on the visitor pages
-- [ ] Allowed redirect domains for setups with several host names
+- [x] Allowed redirect domains: not needed. A visitor is only ever sent back to a path on the same website, in both modes
 - [ ] Security review by a second agent that has not seen the code being written
 - [ ] Load test on a Raspberry Pi and on a small VPS
 - [ ] Privacy documentation (what is stored, for how long)
@@ -136,8 +136,8 @@ decision (2026-10-03): all of this comes before statistics.
 - [x] Kind of check, difficulty, wait and extra checks per rule and per threshold; a pass counts for what it was earned with
 - [x] Tried in a real browser: every method, both extra checks (the automated test browser is caught by `headless`), accessibility
 - [x] Security review by a second agent (2026-10-04); no high finding. Fixed: a pass earned by waiting at the button counted like one earned by calculating; a wait could be up to a second short; the page after a report of automation offered no way to try again, and the comparison of the browser's name could lock out real browsers (removed); a blocked style sheet made the page try for ever; a key of its own for the style sheet value.
-- [ ] Conditions by network operator (AS number) and address lists from files, for VPN and hosting networks
-- [ ] Proof of work in WebAssembly: decided against for now, see DECISIONS.md
+- [x] Conditions by network operator (`asn`, from a database you supply or the free one downloaded) and by address lists from files (`address_list`), for VPN and hosting networks. No list is shipped
+- [x] A proof of work that costs memory (`pow-memory`): scrypt in plain JavaScript, checked on the server with bounded cost. WebAssembly stays decided against, see DECISIONS.md
 
 ## Later
 - Challenge method and difficulty selectable per rule or threshold
@@ -145,7 +145,7 @@ decision (2026-10-03): all of this comes before statistics.
 - Packages in the rpm format; signed releases (provenance)
 - A path test that means "this directory and everything under it", so `/admin` does not also match `/administrator`
 - A text expression language for rules, if `all`/`any`/`not` turn out not to be enough
-- Reloading rules without a restart
+- Reloading rules and address lists without a restart
 - TLS termination on the public listener
 - Limits on request body size and on slow request bodies
 - Several upstreams, selected by host name

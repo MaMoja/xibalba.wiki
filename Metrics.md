@@ -34,7 +34,7 @@ xibalba_decisions_total{source="default",action="allow"} 0
 | `xibalba_component_state` | gauge | `component` | State of each part: 0 ok, 1 degraded, 2 down. The parts are those of `/healthz`. |
 | `xibalba_decisions_total` | counter | `source`, `action` | Decisions by what decided (`rule:<name>`, `threshold:<weight>`, `default`) and the action. |
 | `xibalba_evaluation_failures_total` | counter | | Requests that could not be evaluated. |
-| `xibalba_challenge_total` | counter | `result` | The security check: `served` pages, requests `passed` on a valid pass, answers `solved` and `failed`, and answers rejected because the browser reported automation (`automated`, with the `headless` check). |
+| `xibalba_challenge_total` | counter | `result` | The security check: `served` pages, requests `passed` on a valid pass, answers `solved` and `failed`, answers rejected because the browser reported automation (`automated`, with the `headless` check), and answers to `pow-memory` that were not checked because too many were being checked at once (`busy`). |
 | `xibalba_dry_run` | gauge | | 1 if decisions are only counted and not enforced. |
 | `xibalba_crawler_requests_total` | counter | `crawler`, `class`, `status` | Requests that carried a known crawler's name: `verified`, `impostor`, `unverifiable`, `pending`. Counted only while a rule uses a `crawler` condition. |
 | `xibalba_limit_clients` | gauge | | Clients being counted by the request limits. Only while limits are on. |
@@ -44,6 +44,7 @@ xibalba_decisions_total{source="default",action="allow"} 0
 | `xibalba_trap_hits_total` | counter | | Requests that followed the hidden link. Only while the trap is on. |
 | `xibalba_trap_ignored_total` | counter | | Requests to the trap's addresses that were no catch. |
 | `xibalba_trap_clients` | gauge | | Clients remembered as caught. May lag by up to a minute. |
+| `xibalba_verdicts_total` | counter | `outcome` | Answers to the web server's questions: `pass`, `challenge`, `deny`, `limited`, `unavailable`, and `refused` (a question not from a trusted proxy or without an address). Only while `verdict.enabled` is on. |
 | `xibalba_preview_fetches_total` | counter | `result` | Fetches of link-preview tags from the website: `answered`, `failed` (the website did not answer), `dropped` (not made because too many were waiting). Only while previews are on. |
 | `xibalba_metrics_failures_total` | counter | | How often a part failed while its numbers were collected; its numbers are then missing from that answer. |
 

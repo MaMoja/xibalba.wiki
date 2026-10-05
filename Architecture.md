@@ -38,6 +38,10 @@ flowchart TD
     main --> trap
     main --> metrics
     main --> preview
+    challenge --> memhard
+    config --> memhard
+    main --> verdict
+    verdict --> clientip
     preview --> health
     config --> preview
     main --> stats
@@ -96,6 +100,8 @@ the same code that later uses them.
 | `internal/limit` | Count requests per client and say when a client is over a limit |
 | `internal/geo` | Say which country an address is registered in, from a database file |
 | `internal/trap` | Catch crawlers that follow a link no person can see; optionally keep them busy in a maze |
+| `internal/memhard` | Compute the function that needs a fixed amount of memory, for the proof of work `pow-memory`; check answers a few at a time |
+| `internal/verdict` | Answer a web server's question whether a request may pass (subrequest authentication) |
 | `internal/preview` | Remember the link-preview tags of the website's pages, fetched in the background |
 | `internal/stats` | Keep the other parts' counters on disk by the hour, with a time limit |
 | `internal/origin` | Count requests per network of origin, in a bounded table |
@@ -142,6 +148,7 @@ cannot recover from.
 | Evaluating a request fails inside Xibalba | The configured answer applies (`rules.on_error`): the request is passed on, or refused with a 503 page. `rules` turns `degraded` for five minutes. One log line per burst, not per request. | Log line `a request could not be evaluated` with `component=rules`, `/healthz`, `failures` in `/decisions` |
 | The signing key file is damaged, unreadable or cannot be created | The program does not start and says which file and why. `-check` finds this beforehand without creating anything. | Log line `start-up failed` with `component=challenge`, exit code 1 |
 | A client sends a wrong, expired, forged or foreign answer to a challenge | It gets a new task and a short note. No pass. Counted as `failed`. | `challenge.failed` in `/decisions` |
+| More answers to `pow-memory` arrive than can be checked at once | Two are checked at a time; another waits up to two seconds and then gets a new task. Nothing else slows down. | `xibalba_challenge_total{result="busy"}` |
 | The system's random source fails while issuing a task | That request gets a plain 503. | Log line `no random numbers available` with `component=challenge` |
 | The sponsor license file is missing, damaged or not issued by the project | The program does not start and says so, like any wrong setting. | Standard error, exit code 1 |
 | The sponsor license has expired | The program starts and runs. For 30 days nothing changes; after that the visitor pages use the standard wording and show the Xibalba line. | Warning in the log with `component=license`; `license` is `degraded` in `/healthz` |
@@ -150,9 +157,13 @@ cannot recover from.
 | An address list has not been renewed for over a week | It is no longer used; as above. | Same |
 | DNS does not answer | The reverse DNS check decides nothing and is retried after a minute. Crawlers verified that way are "unknown" meanwhile. | `pending` in `/crawlers` |
 | More clients are active than the limit table holds | Older entries make way; their counts start again. Requests are served as usual. | `clients` in `/limits` stays at `limits.max_clients` |
+| A question for a verdict does not come from a trusted proxy, or names no address | It is answered 403 and nothing is decided. With nginx the visitor then sees nginx's own "forbidden". | `xibalba_verdicts_total{outcome="refused"}` |
+| The web server cannot reach Xibalba for a verdict | The web server decides: nginx, Caddy and Traefik answer the visitor with an error and pass nothing on. | The web server's log |
 | The website does not answer a fetch of link-preview tags | The challenge page for that address has no tags; the fetch is tried again after five minutes at the earliest. No request waits or fails. | `previews` is `degraded` in `/healthz` until a fetch succeeds |
 | More addresses are asked for than preview tags can be fetched or kept | Fetches beyond 64 waiting are dropped; the table makes room by forgetting pages. | `xibalba_preview_fetches_total{result="dropped"}` |
 | More clients were caught in the trap than its table holds | Older entries make way and are no longer treated as caught. | `clients` in `/trap` |
+| The database of network operators is missing, damaged or cannot be downloaded | As for the country database: the one loaded stays in use; with none loaded, rules with an `asn` condition are skipped. | `asn` is `degraded` in `/healthz` |
+| An address list has a line that is not an address, or its file is missing | The program does not start and names file and line. | Standard error, exit code 1 |
 | The country database is missing, damaged or cannot be downloaded | The database already loaded stays in use. If none is loaded, rules with a `country` condition are skipped; everything else works. A damaged file given in the configuration without downloading stops the start, like any wrong setting. | One warning with `component=countries`; `countries` is `degraded` in `/healthz` |
 | A listener dies while running | The component reports the failure, health turns `down`, the program shuts down cleanly and exits with code 1 so the service manager restarts it. | Log line `component failed`, `/healthz` |
 | A change made in the web interface gives a rule set that does not work, or cannot be written to the changes file | The change is refused and explained on the page; the rule set in force stays (or is put back). | The page itself; `not saved` in the answer |

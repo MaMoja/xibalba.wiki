@@ -305,6 +305,15 @@ Bei beiden gilt: Sendet ein Besucher selbst eine erfundene Angabe
 `X-Forwarded-For`, ändert das nichts. Xibalba verwendet die Adresse, die Ihr
 Webserver gesehen hat. Auch das ist geprüft.
 
+**Die andere Bauweise: nur fragen statt durchreichen.** Sie können Ihren
+Webserver auch so lassen, wie er ist, und ihn Xibalba vor jeder Anfrage nur
+fragen lassen, ob sie durchdarf. Die Website erreicht er dann weiter selbst.
+Das ist sinnvoll, wenn Sie Ihre bestehende Einrichtung nicht umbauen wollen
+oder die Website gar nicht über HTTP angesprochen wird (PHP über FastCGI,
+Dateien direkt vom Webserver). Siehe den Abschnitt
+[„Nur fragen statt durchreichen“](#nur-fragen-statt-durchreichen) weiter
+unten.
+
 ### Schritt 5: Xibalba sagen, welchem Webserver es glauben darf
 
 Die Angabe `X-Forwarded-For` ist einfacher Text, den jeder Absender selbst
@@ -359,6 +368,60 @@ Im Probelauf wertet Xibalba jede Anfrage aus und zählt die Entscheidungen,
 lässt aber alles durch. Sehen Sie sich die Zähler eine Weile an
 ([Abschnitt 9](#9-betrieb-prüfen-beobachten-ändern)). Stimmen die Zahlen,
 setzen Sie `dry_run: false` und starten Xibalba neu.
+
+### Nur fragen statt durchreichen
+
+Üblich ist: Der Webserver reicht jede Anfrage an Xibalba, und Xibalba reicht
+die erlaubten an die Website. Es geht auch anders herum: Der Webserver
+spricht weiter selbst mit der Website und fragt Xibalba vor jeder Anfrage
+nur nach dem Urteil. Bei nginx heißt das `auth_request`, bei Caddy
+`forward_auth`, bei Traefik `forwardAuth`.
+
+In `xibalba.yaml`:
+
+```yaml
+server:
+  listen: "127.0.0.1:8080"
+  trusted_proxies: ["127.0.0.1"]
+verdict:
+  enabled: true
+```
+
+`upstream.url` darf dann fehlen. Xibalba beantwortet solche Fragen nur einem
+Webserver, der unter `server.trusted_proxies` steht; ohne diesen Eintrag
+startet es nicht und sagt warum.
+
+Die Vorlagen für den Webserver:
+
+| Webserver | Vorlage | Mit dem echten Webserver getestet |
+|---|---|---|
+| nginx | [`examples/nginx/xibalba-verdict.conf`](https://github.com/MaMoja/xibalba/blob/main/examples/nginx/xibalba-verdict.conf) | ja (nginx 1.24) |
+| Caddy | [`examples/caddy/Caddyfile.verdict`](https://github.com/MaMoja/xibalba/blob/main/examples/caddy/Caddyfile.verdict) | ja (Caddy 2.6) |
+| Traefik | [`examples/traefik/dynamic-verdict.yml`](https://github.com/MaMoja/xibalba/blob/main/examples/traefik/dynamic-verdict.yml) | nein, nach der Dokumentation von Traefik geschrieben |
+
+Was in dieser Bauweise anders ist:
+
+| | Durchreichen | Nur fragen |
+|---|---|---|
+| Regeln, Crawler-Prüfung, Länder, Falle, Begrenzung nach Anfragen, Sicherheitsprüfung | ja | ja |
+| Begrenzung nach verschiedenen Seiten (`count: pages`) | ja | nein, Xibalba sieht die Antworten der Website nicht |
+| Vorschau für geteilte Links | ja | nur mit `upstream.url` oder festen Angaben |
+| Die Website bekommt das Nachweis-Cookie zu sehen | nein | ja |
+| Seite „Website nicht erreichbar“ | von Xibalba | von Ihrem Webserver |
+| Statuscode der Prüfseite und der Blockseite | `pages.status` | nginx: `pages.status`; Caddy und Traefik: 401 für die Prüfung, 403 für die Sperre |
+
+Zwei Dinge sind wichtig:
+
+- **Was nicht fragt, ist nicht geschützt.** Jeder Bereich Ihres Webservers,
+  den Sie von der Frage ausnehmen, läuft an Xibalba vorbei. Für Bilder und
+  Stildateien ist das praktisch; es soll aber eine bewusste Entscheidung
+  sein.
+- **Jede Anfrage wird einmal gezählt,** auch wenn nginx für eine abgelehnte
+  Anfrage ein zweites Mal bei Xibalba anklopft, um die Seite zu holen.
+
+Wie viele Fragen wie beantwortet wurden, zeigt `xibalba_verdicts_total`
+unter `/metrics`. Die Einzelheiten stehen in [VERDICT.md](Subrequest-Authentication)
+(englisch).
 
 ### Auf Wunsch: die Weboberfläche
 
@@ -489,6 +552,8 @@ mit `-check` prüfen, dann Xibalba neu starten.
 | festlegen, was bei einem internen Fehler passiert | `rules.on_error` | [Referenz](Configuration#rules) |
 | Regelgruppen oder einzelne Adressen im Browser schalten | `admin.allow_changes` | Abschnitt 4, „Einstellungen im Browser ändern“ |
 | Impressum und Datenschutzerklärung auf den Seiten verlinken | `pages.imprint_url`, `pages.privacy_url` | Abschnitt 8 |
+| den Webserver nur fragen lassen, statt alles durchzureichen | `verdict.enabled` | Abschnitt 4, „Nur fragen statt durchreichen“ |
+| Hoster und VPNs prüfen lassen | `asn.database`, `rules.address_lists`, Bedingungen `asn` und `address_list` | Abschnitt 6, „Netzbetreiber und Adresslisten“ |
 | dass geteilte Links eine Vorschau mit Titel und Bild zeigen | `previews.enabled` | Abschnitt 8, „Vorschau für geteilte Links“ |
 | den Statuscode der Sicherheitsprüfung oder der Blockseite ändern | `pages.status.challenge`, `pages.status.blocked` | Abschnitt 8, „Statuscodes“ |
 | die Zahlen im Browser sehen | `admin.enabled` und ein Passwort | Abschnitt 4, „Auf Wunsch: die Weboberfläche“ |
@@ -1073,6 +1138,125 @@ fehlen oder älter als 100 Tage sind.
 
 Alle Einzelheiten: [COUNTRIES.md](Countries) (englisch).
 
+### Netzbetreiber und Adresslisten
+
+Zwei weitere Bedingungen fragen, woher eine Anfrage kommt:
+
+- **`asn`**: zu welchem Netzbetreiber die Adresse gehört. Jedes Netz im
+  Internet wird von einem Betreiber mit einer Nummer geführt (AS-Nummer):
+  ein Internetanbieter, eine Hochschule, ein Hosting-Unternehmen, eine
+  Cloud. „Alle Adressen des Hosters X“ ist damit eine Nummer statt
+  hunderter Netze.
+- **`address_list`**: ob die Adresse in einer Liste steht, die Sie in einer
+  Datei führen. Für lange Listen, etwa die Ausgänge von VPN-Anbietern.
+
+Wozu: Anfragen von Hosting-Unternehmen und über VPNs sind weit häufiger
+automatisiert als Anfragen von Heim- und Mobilanschlüssen. Sie bekommen die
+Sicherheitsprüfung, alle anderen kommen ohne durch.
+
+**Xibalba liefert keine solche Liste mit.** Es gibt keine verlässliche: Die
+vorhandenen widersprechen sich, und ein falscher Eintrag sperrt Menschen
+aus. Sie wählen Nummern und Listen, Xibalba wendet sie schnell an. Menschen
+nutzen VPNs aus guten Gründen; nehmen Sie für solche Regeln `challenge`
+statt `deny`.
+
+**Netzbetreiber.** Sie brauchen eine Datenbank im Format `.mmdb`, wie bei
+den Ländern: „IP to ASN Lite“ von DB-IP (ohne Konto) oder „GeoLite2 ASN“
+von MaxMind (mit Konto). Die Lizenzbedingungen stehen beim Anbieter und
+sind von Ihnen einzuhalten.
+
+```yaml
+asn:
+  database: asn.mmdb
+rules:
+  list:
+    - name: hoster-pruefen
+      match:
+        asn: [64500, 64501]
+      action: challenge
+```
+
+| Einstellung | Bedeutung |
+|---|---|
+| `asn.database` | die Datenbankdatei, relativ zur Konfigurationsdatei; leer: Betreiber sind nicht bekannt |
+| `asn.download` | `true`: die Datenbank herunterladen, wenn die Datei fehlt oder einen Monat alt ist (ab Werk `false`) |
+| `asn.download_url` | woher; ab Werk die freie Datenbank von DB-IP. Dieser Abruf ist noch nicht gegen den echten Server erprobt. |
+
+Die Nummern schreiben Sie ohne „AS“. Die Nummer eines Betreibers finden Sie,
+indem Sie eine seiner Adressen in einem Whois-Dienst nachschlagen. Fehlt die
+Datenbank oder ist sie beschädigt, werden Regeln mit `asn` übersprungen,
+damit eine fehlende Datei nicht alle aussperrt; `/healthz` zeigt den
+Bestandteil `asn` dann als `degraded`. Eine neue Datei wird ohne Neustart
+übernommen.
+
+**Adresslisten.** Eine Textdatei mit einer Adresse oder einem Netz pro
+Zeile; alles ab `#` ist Kommentar.
+
+```yaml
+rules:
+  address_lists:
+    vpn: listen/vpn.txt
+  list:
+    - name: vpn-pruefen
+      match:
+        address_list: [vpn]
+      action: challenge
+```
+
+Eine Liste darf bis zu zwei Millionen Einträge haben; das Nachschlagen
+dauert auch dann weniger als eine Mikrosekunde. Eine Zeile wird nur
+übernommen, wenn sie eindeutig ist. Xibalba startet nicht und nennt Datei
+und Zeile bei: etwas, das keine Adresse ist; einem Bereich „von - bis“ oder
+Adresse mit Maske (schreiben Sie ein Netz); einem Netz mit gesetzten Bits
+hinter der Länge (`10.0.0.5/8`); einem Netz, das breiter ist als /8 (IPv6:
+/16), denn das ist sicher ein Versehen.
+
+**Eine leere Datei ist eine gültige Liste.** Schlägt ein nächtlicher Abruf
+fehl und hinterlässt eine leere Datei, trifft „in der Liste“ nie zu und
+„nicht in der Liste“ immer. Xibalba schreibt dafür eine Warnung ins
+Protokoll; lassen Sie Ihr Abruf-Skript prüfen, dass die Datei nicht leer
+ist, bevor es die alte ersetzt.
+
+**Die Listen werden beim Start gelesen.** Nach dem Austausch einer Datei
+starten Sie Xibalba neu. Holen Sie eine Liste jede Nacht automatisch, prüfen
+Sie vorher, damit ein kaputter Abruf den Dienst nicht anhält:
+
+```
+xibalba -check -config /etc/xibalba/xibalba.yaml && systemctl restart xibalba
+```
+
+**Alles zusammen:** „Wer nicht aus Deutschland, Österreich oder der Schweiz
+kommt, wer ein VPN nutzt und wer von einem Hoster kommt, muss die
+Sicherheitsprüfung bestehen.“
+
+```yaml
+countries:
+  database: countries.mmdb
+asn:
+  database: asn.mmdb
+rules:
+  address_lists:
+    vpn: listen/vpn.txt
+  list:
+    - name: vpn-pruefen
+      match:
+        address_list: [vpn]
+      action: challenge
+    - name: hoster-pruefen
+      match:
+        asn: [64500, 64501]
+      action: challenge
+    - name: ausland-pruefen
+      match:
+        not:
+          country: [DE, AT, CH]
+      action: challenge
+```
+
+Setzen Sie Regeln, die jemanden durchlassen (Ihr eigenes Netz, geprüfte
+Suchmaschinen), davor. Mehr dazu, auch woher Listen kommen, in
+[NETWORKS.md](Networks) (englisch).
+
 ### Pfade lassen sich nicht umgehen
 
 Eine Regel auf `/admin` greift auch bei `//admin`, `/x/../admin`, `/%61dmin`
@@ -1137,15 +1321,56 @@ und ältere Rechner sind um ein Mehrfaches langsamer; das ist nicht gemessen.
 
 ### Arten der Prüfung
 
-Ab Werk löst der Browser eine Rechenaufgabe (`pow`). Es gibt drei weitere
+Ab Werk löst der Browser eine Rechenaufgabe (`pow`). Es gibt vier weitere
 Arten; Sie wählen mit `challenge.method`:
 
 | `method` | Was der Browser des Besuchers tut | Braucht JavaScript | Wofür |
 |---|---|---|---|
 | `pow` | löst eine Rechenaufgabe; `difficulty` bestimmt den Aufwand | ja (mit `no_javascript: button` warten Besucher ohne JavaScript und drücken „Weiter“) | die Voreinstellung; macht Massenabrufe teuer |
+| `pow-memory` | löst eine Rechenaufgabe, bei der jeder Versuch einige Megabyte Arbeitsspeicher braucht | ja (ohne JavaScript wie bei `pow`) | wenn `pow` nicht reicht, weil der Abrufer schnelle Hardware hat |
 | `script` | führt ein kleines Skript aus und wartet; gerechnet wird nichts | ja | schonend für alte Telefone; für Anfragen mit geringem Verdacht |
 | `wait` | nichts; der Besucher wartet und drückt „Weiter“ | nein | wo JavaScript nicht verlangt werden darf; eher Bremse als Hürde |
 | `refresh` | nichts; nach der Wartezeit leitet die Seite von selbst weiter | nein | wie `wait`, ohne Klick |
+
+**Die Rechenaufgabe mit Speicher (`pow-memory`).** Die übliche Aufgabe
+kostet nur Rechenzeit; eine Grafikkarte oder ein gemieteter Server probiert
+tausende Zahlen gleichzeitig. Bei `pow-memory` muss jeder Versuch einige
+Megabyte füllen und in nicht vorhersehbarer Reihenfolge wieder lesen.
+Tausend Versuche gleichzeitig brauchen tausendmal den Speicher.
+
+```yaml
+challenge:
+  method: pow-memory
+  memory: 4              # MiB je Versuch: 1, 2, 4, 8 oder 16
+  memory_difficulty: 6   # 1 bis 10; jede Stufe verdoppelt die Versuche
+```
+
+| `memory` | `memory_difficulty` | Dauer im Mittel (Entwicklungsrechner, echter Browser) |
+|---|---|---|
+| 4 | 4 | unter 1 s |
+| 4 | 6 (ab Werk) | 1 s |
+| 4 | 8 | 3,5 s |
+| 16 | 6 | 5,6 s |
+
+Telefone sind langsamer; das ist nicht gemessen. Das Verfahren ist scrypt,
+ein veröffentlichtes und lange untersuchtes Verfahren, nichts Eigenes. Es
+läuft als einfaches JavaScript im Browser, ohne WebAssembly, und steht nur
+auf der Seite, wenn es gebraucht wird.
+
+**Wichtig:** Mit `no_javascript: button` (ab Werk) kann jeder statt zu
+rechnen ein paar Sekunden warten und „Weiter“ drücken, auch ein Programm.
+Soll die Aufgabe wirklich bezahlt werden, setzen Sie für diese Prüfung
+`no_javascript: deny`.
+
+Ihr Server muss zum Prüfen einer Antwort denselben Speicher einmal
+aufwenden (bei 4 MiB etwa 15 Millisekunden). Damit das niemand gegen Sie
+verwendet, gilt: Jede Aufgabe wird nur einmal geprüft, aus einem Netz
+werden höchstens fünf falsche Antworten pro Minute geprüft, und es laufen
+höchstens zwei Prüfungen gleichzeitig. Kann eine richtige Antwort gerade
+nicht geprüft werden, geht die Arbeit des Besuchers nicht verloren; die
+Seite sendet dieselbe Antwort nach zwei bis drei Sekunden erneut. Xibalba
+unterscheidet auch hier nicht zwischen Mensch und Programm: Ein Crawler mit
+echtem Browser löst die Aufgabe, zahlt aber denselben Preis.
 
 **Hinweis zur Barrierefreiheit:** Bei `refresh` wird der Besucher nach einer
 Zeit weitergeleitet, die er nicht verlängern kann. Das widerspricht WCAG 2.1
@@ -1195,10 +1420,9 @@ gilt nicht für eine Regel mit `no_javascript: deny` oder mit
 Zusatzprüfungen. Soll eine Regel wirklich Rechenzeit kosten, setzen Sie bei
 ihr `no_javascript: deny`.
 
-**VPNs:** Xibalba kann nicht von sich aus erkennen, ob eine Adresse zu einem
-VPN gehört; dafür gibt es keine freie, verlässliche Liste. Heute tragen Sie
-die Netze, die Sie kennen, mit `ip` ein. Bedingungen nach Netzbetreiber
-(AS-Nummer) und Adresslisten aus Dateien sind geplant.
+**VPNs und Hoster:** Dafür gibt es die Bedingungen `address_list` und `asn`;
+siehe Abschnitt 6, „Netzbetreiber und Adresslisten“. Auch solche Regeln
+können eine eigene, strengere Prüfung verlangen.
 
 Einzelheiten: [CHALLENGE.md](Challenge).
 
@@ -1811,15 +2035,15 @@ Damit Sie wissen, woran Sie sind:
 - **Kein Neuladen im Betrieb.** Änderungen brauchen einen Neustart.
 - **Keine rpm-Pakete.** Es gibt Archive, Debian-Pakete und ein
   Container-Abbild.
-- **Kein Betrieb als reine Prüfstelle** für `auth_request` (nginx),
-  `forward_auth` (Caddy) oder `forwardAuth` (Traefik); Xibalba steht immer
-  selbst vor der Website. Geplant.
+- **Die Traefik-Vorlage für „nur fragen“** ist noch nicht mit einem
+  echten Traefik erprobt.
 - **Nicht erprobt** auf Windows, in einem Kubernetes-Cluster und hinter
   einem CDN; beschrieben in ENVIRONMENTS.md.
 - **Kein Logo, keine Akzentfarbe** auf den Besucherseiten (als Sponsor-Funktion geplant).
 - **Keine Länder-Datenbank mitgeliefert;** der Abruf der kostenlosen
   Datenbank ist noch nicht gegen den echten Server erprobt.
-- **Keine Sperre nach Netzbetreiber (ASN).**
+- **Keine mitgelieferte Liste von VPN- oder Hosting-Netzen;** Sie wählen
+  Nummern und Listen selbst. Adresslisten werden nur beim Start gelesen.
 - **Die Ausnahmeliste der Begrenzung** wird nur in der Datei gepflegt, noch
   nicht in einer Oberfläche.
 - **Meldungen des Programms sind englisch.**

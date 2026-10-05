@@ -23,7 +23,9 @@ New here? Start with [Getting started](Getting-Started). Sent here by a security
 | [Crawlers](Crawlers) | Crawler classes, presets, how identity is verified |
 | [Limits](Limits) | Request limits per client |
 | [Countries](Countries) | Rules by country |
+| [Networks](Networks) | Rules by network operator (AS number) and by address lists |
 | [Trap](Trap) | The hidden link that catches crawlers, and the maze |
+| [Subrequest Authentication](Subrequest-Authentication) | The web server asks Xibalba instead of passing requests through |
 | [Link Previews](Link-Previews) | Open Graph tags for pages behind the security check |
 | [Statistics](Statistics) | Counters kept on disk by the hour |
 | [Metrics](Metrics) | The numbers for a monitoring system |

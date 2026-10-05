@@ -4,6 +4,94 @@ Newest first. One entry per decision: what, why, who decided.
 
 ## 2026-10-05
 
+- **The memory-hard proof of work is scrypt, not a function of our own.**
+  Agent's choice, after the owner asked whether Xibalba could have
+  something of its own in place of Anubis' WebAssembly methods. A function
+  that is hard to shortcut is the one thing here that should not be
+  invented at a desk: scrypt is published (RFC 7914), has been attacked for
+  fifteen years, and can be tested against other implementations. What is
+  our own is how it is used.
+- **In plain JavaScript, no WebAssembly.** Agent's choice, confirming the
+  entry of 2026-10-04. Measured with 4 MiB on one machine: 14 ms per try in
+  the browser's JavaScript, 14 ms in our Go, 12 ms in OpenSSL. The reason
+  usually given for WebAssembly, that JavaScript leaves a large advantage
+  to native programs, is small for this function (code using vector
+  instructions would widen it). No build chain, no dependency, and the script is on the page
+  only when the method is used.
+- **scrypt is written here rather than taken from golang.org/x/crypto.**
+  Agent's choice. Rule 2: about 120 lines, on top of the standard library's
+  PBKDF2, against a dependency. Tested against OpenSSL's implementation.
+- **What bounds the server's cost of checking memory answers: each task is
+  checked once, five wrong answers per network and minute, two checks at a
+  time.** Agent's choice, after the review showed that the first design (a
+  16-bit plain proof of work in front of the check) did not hold: one
+  wrong answer that cleared it could be sent again for nothing and kept
+  both processor cores busy. The plain condition stays at 12 bits only to
+  throw out random numbers; at 16 it was two thirds of a visitor's time,
+  the part that special hardware gets for free.
+- **A right answer that cannot be checked right now is kept, not thrown
+  away.** Found by the review: "busy" gave the visitor a new task and
+  seconds of work again. The page now sends the same answer again.
+- **A pass earned with memory is ranked by tries times memory.** Agent's
+  choice. One number in the pass, as for the other checks; documented as
+  an approximation.
+- **No lighter task for clients that say they are phones.** Agent's choice.
+  The user agent is the client's own word. Operators who want to spare
+  phones can give a rule on it a gentler check and see that they do.
+- **A pass earned with memory counts for every plain proof of work, not the
+  other way round.** Agent's choice, following the order of the levels.
+
+- **No list of VPN or hosting networks is shipped.** Agent's choice, in
+  line with rule 6: nothing about who owns which addresses is written from
+  memory, and there is no authoritative source to cite. The operator
+  chooses numbers and lists; the documentation says where such lists come
+  from and that nobody here has checked them.
+- **Address lists are sorted ranges searched by halving, not a tree.**
+  Agent's choice. 8 bytes per IPv4 entry, no allocation per lookup, 125 ns
+  in half a million networks. A tree would be faster by a constant and
+  cost several times the memory, which matters on a Raspberry Pi.
+- **Address lists are read at start only.** Agent's choice for now. A list
+  with a mistake stops the start with file and line; reading a changed file
+  while running needs an answer to "what if the new file is broken" that
+  the rule files do not have either. On the "Later" list together.
+- **A line of an address list is only taken if it can mean one thing.**
+  Found by the review: "a - b" and "address mask" were read as the first
+  address alone, and `1.2.3.4/0` as everything. Such lines now stop the
+  start. Stricter than most tools; a list decides who is locked out.
+- **Whether a rule is anchored for `exempt_from_limits` is worked out from
+  the structure of its conditions.** Found by the review: an address
+  condition in one group of `any` passed the test although anyone could
+  take the other group. This was so for `ip` before; fixed for all.
+- **A database of the wrong kind is never put in use, also not when it
+  turns up while running.** Found by the review.
+- **An operator is not something to exempt from limits by.** Agent's
+  choice. Anyone can rent a server at a hosting company; `address_list`
+  counts like `ip`, `asn` like `country`.
+- **The setting is called `asn`, like the condition.** Agent's choice.
+  "networks" already means the /24 and /48 networks of the statistics.
+- **The default download address for the operator database is not
+  verified.** It follows the pattern of DB-IP's country database; the
+  provider's page could not be read from the workspace. Documented as not
+  tried.
+
+- **The answer to a web server's question carries the page.** Agent's
+  choice. Caddy and Traefik hand the body of a refusing answer to the
+  visitor, so they need no redirect and no second request. Only nginx
+  throws the body away and fetches the page separately.
+- **The page fetched separately is not decided or counted again.** Agent's
+  choice. Otherwise every refused request would count twice in rules,
+  limits and statistics. The rules are evaluated a second time quietly;
+  what the limits said is handed over by nginx in a header, since asking
+  the limits again would count.
+- **Questions are answered only for a trusted proxy.** Security rule 3:
+  the question says on whose behalf it is asked.
+- **The question is answered 401 or 403 whatever `pages.status` says.**
+  Agent's choice. A web server reads 2xx as "pass"; an operator who chose
+  200 for the challenge page must not open the website by it.
+- **No setting for allowed redirect domains.** Agent's choice. After the
+  check a visitor is sent to a path on the website they are on, never to
+  another host, so there is nothing to allow.
+
 - **Link-preview tags are fetched in the background, never while a request
   waits.** Agent's choice. Rule 7 forbids a network call in the request
   path. The price: the first challenge page for an address has no tags. A
